@@ -151,4 +151,43 @@ begin
 end $$;
 create trigger crm_stage_audit before update on public.crm_opportunities
 for each row execute function public.crm_record_stage();
+
+-- Lead conversion is one transaction. Staff explicitly selects an existing account
+-- or creates a new one; never merge customer records by a fuzzy name match.
+grant update (status) on public.crm_leads to authenticated;
+create policy crm_lead_update on public.crm_leads for update to authenticated
+using ((select auth.uid()) is not null and (select public.is_platform_admin()))
+with check ((select auth.uid()) is not null and (select public.is_platform_admin()));
+create function public.crm_convert_lead(p_lead_id uuid, p_account_id uuid default null)
+returns uuid language plpgsql security invoker set search_path='' as $
+declare l public.crm_leads%rowtype;
+declare a uuid;
+declare o uuid;
+begin
+  if auth.uid() is null or public.is_platform_admin() is not true then
+    raise exception 'CRM access denied' using errcode='42501';
+  end if;
+  select * into l from public.crm_leads where id=p_lead_id for update;
+  if not found then raise exception 'Lead not found'; end if;
+  select id into o from public.crm_opportunities where lead_id=l.id;
+  if found then return o; end if;
+  if l.status not in ('new','contacted') then raise exception 'Lead cannot be converted'; end if;
+  if p_account_id is null then
+    insert into public.crm_accounts(name,contact_name,email,phone)
+    values(l.organization,l.contact_name,l.email,l.phone) returning id into a;
+  else
+    select id into a from public.crm_accounts where id=p_account_id;
+    if not found then raise exception 'Account not found'; end if;
+  end if;
+  insert into public.crm_opportunities(account_id,lead_id,title,event_date,venue)
+    values(a,l.id,coalesce(nullif(trim(l.event_name),''),left(l.organization || ' 出店相談',160)),l.event_date,l.venue)
+    returning id into o;
+  insert into public.crm_activities(opportunity_id,actor_id,kind,body)
+    values(o,auth.uid(),'note',left('問い合わせから商談化：' || l.source || chr(10) || l.notes,4000));
+  update public.crm_leads set status='converted' where id=l.id;
+  return o;
+end $;
+revoke all on function public.crm_convert_lead(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.crm_convert_lead(uuid,uuid) to authenticated;
+
 commit;
