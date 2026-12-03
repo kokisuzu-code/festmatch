@@ -1,0 +1,107 @@
+'use client'
+
+import { useState, useTransition, type FormEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { addActivity, createAccount, createDeal, moveDeal, saveNextAction } from './actions'
+import { stages, estimate, yen, type Account, type Deal, type Activity, type Lead, type Contract, type ChildContract, type Invoice, type Payment, type Stage } from './model'
+
+type Props = { accounts:Account[]; deals:Deal[]; activities:Activity[]; leads:Lead[]; contracts:Contract[]; children:ChildContract[]; invoices:Invoice[]; payments:Payment[] }
+type Result = {ok:boolean;message:string}
+const tabs = ['ホーム','問い合わせ','取引先','商談','契約','請求書','売上管理','ToDo'] as const
+type Tab = typeof tabs[number]
+
+export default function Console({accounts,deals,activities,leads,contracts,children,invoices,payments}:Props) {
+  const router = useRouter()
+  const [tab,setTab] = useState<Tab>('商談')
+  const [mode,setMode] = useState<'board'|'list'>('board')
+  const [query,setQuery] = useState('')
+  const [selected,setSelected] = useState<string|null>(null)
+  const [contractId,setContractId] = useState<string|null>(null)
+  const [create,setCreate] = useState<'account'|'deal'|null>(null)
+  const [message,setMessage] = useState<Result|null>(null)
+  const [dragging,setDragging] = useState<string|null>(null)
+  const [pending,startTransition] = useTransition()
+  const current = deals.find(d=>d.id===selected)
+  const accountName = (id:string) => accounts.find(a=>a.id===id)?.name??'取引先未取得'
+  const visible = deals.filter(d=>[d.title,accountName(d.account_id),d.venue].join(' ').toLowerCase().includes(query.toLowerCase()))
+  const issued = invoices.filter(i=>i.status==='issued'||i.status==='sent')
+  const collected = (id:string) => payments.filter(p=>p.invoice_id===id).reduce((sum,p)=>sum+(p.kind==='refund'?-p.amount_yen:p.amount_yen),0)
+  const totalBilled = issued.reduce((sum,i)=>sum+Number(i.total_yen),0)
+  const totalPaid = issued.reduce((sum,i)=>sum+collected(i.id),0)
+  const outstanding = issued.reduce((sum,i)=>sum+Math.max(0,Number(i.total_yen)-collected(i.id)),0)
+  const parent = contracts.find(c=>c.id===contractId)
+  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+  const truncated = [accounts,deals,activities,leads,contracts,children,invoices,payments].some(rows=>rows.length>=1000)
+  function run(fn:()=>Promise<Result>, success?:()=>void) {
+    if (pending) return
+    setMessage(null)
+    startTransition(async()=>{
+      try {
+        const result=await fn()
+        setMessage(result)
+        if(result.ok){success?.();router.refresh()}
+      } catch { setMessage({ok:false,message:'通信に失敗しました。再読み込みしてご確認ください。'}) }
+    })
+  }
+  function submit(e:FormEvent<HTMLFormElement>, fn:(data:FormData)=>Promise<Result>, success?:()=>void) {
+    e.preventDefault()
+    const form=e.currentTarget
+    const data=new FormData(form)
+    run(()=>fn(data),()=>{form.reset();success?.()})
+  }
+  function change(d:Deal,to:Stage) {
+    if(d.stage!==to) run(()=>moveDeal(d.id,d.stage,to,d.updated_at))
+  }
+  function openDeal(id:string) {setSelected(id);setTab('商談');setCreate(null)}
+  function openTab(t:Tab) {setTab(t);setCreate(null);setSelected(null);setContractId(null)}
+  return <main className="crm">
+    <header className="crm-header"><Link href="/admin" className="crm-brand">FestMatch <span>Business Console</span></Link><span>運営者専用 / CRM</span><Link href="/admin">運営管理</Link></header>
+    <div className="crm-shell">
+      <nav className="crm-nav" aria-label="CRMメニュー">{tabs.map(t=><button key={t} type="button" aria-current={tab===t?'page':undefined} onClick={()=>openTab(t)}>{t}</button>)}</nav>
+      <section className="crm-main" aria-busy={pending}>
+        <div className="crm-title"><div><p>FestMatch / CRM</p><h1>{tab}</h1></div>{tab==='商談'&&<button className="crm-primary" disabled={pending||!accounts.length} onClick={()=>setCreate('deal')}>＋ 商談を作成</button>}{tab==='取引先'&&<button className="crm-primary" disabled={pending} onClick={()=>setCreate('account')}>＋ 取引先を作成</button>}</div>
+        {message&&<p className={message.ok?'crm-notice':'crm-error'} role={message.ok?'status':'alert'}>{message.message}</p>}
+        {truncated&&<p className="crm-error" role="alert">取得上限に達しました。表示と集計は取得範囲内のみです。</p>}
+        {create&&<section className="crm-panel"><div className="crm-title"><h2>{create==='account'?'新規取引先':'新規商談'}</h2><button onClick={()=>setCreate(null)} disabled={pending}>閉じる</button></div>
+          {create==='account'?<form className="crm-form" onSubmit={e=>submit(e,createAccount,()=>setCreate(null))}>
+            <label>団体名・企業名<input name="name" required maxLength={160}/></label><label>業種<input name="category" maxLength={100}/></label><label>担当者<input name="contact_name" maxLength={100}/></label><label>メール<input type="email" name="email" maxLength={254}/></label><label>電話<input name="phone" maxLength={40}/></label><button className="crm-primary" disabled={pending}>保存</button>
+          </form>:<form className="crm-form" onSubmit={e=>submit(e,createDeal,()=>setCreate(null))}>
+            <label>取引先<select name="account_id" required defaultValue=""><option value="" disabled>選択してください</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>商談名<input name="title" required maxLength={160}/></label><label>開催日<input name="event_date" type="date"/></label><label>会場<input name="venue" maxLength={300}/></label><label>希望台数<input name="expected_units" type="number" min={1} max={500} defaultValue={1} required/></label><label>1台あたり出店料（円）<input name="booth_fee_yen" type="number" min={0} max={10000000} defaultValue={0} required/></label><label>手数料率（bps、2000=20%）<input name="commission_bps" type="number" min={0} max={10000} defaultValue={2000} required/></label><label>次回対応日<input name="next_action_date" type="date"/></label><button className="crm-primary" disabled={pending}>保存</button>
+          </form>}
+        </section>}
+        {tab==='商談'&&<>
+          <div className="crm-metrics"><div><small>進行中の商談</small><strong>{deals.filter(d=>!['confirmed','completed','lost'].includes(d.stage)).length}件</strong></div><div><small>進行中の仲介見込額</small><strong>{yen(deals.filter(d=>!['confirmed','completed','lost'].includes(d.stage)).reduce((s,d)=>s+estimate(d),0))}</strong></div><div><small>出店確定の仲介見込額</small><strong>{yen(deals.filter(d=>d.stage==='confirmed').reduce((s,d)=>s+estimate(d),0))}</strong></div></div>
+          {!accounts.length&&<p>商談を作成するには、先に取引先を登録してください。 <button onClick={()=>{openTab('取引先');setCreate('account')}}>取引先を追加</button></p>}
+          <div className="crm-toolbar"><input aria-label="商談検索" placeholder="商談名・取引先・会場で検索" value={query} onChange={e=>setQuery(e.target.value)}/><span>{visible.length}件</span><button aria-pressed={mode==='board'} onClick={()=>setMode('board')}>Kanban</button><button aria-pressed={mode==='list'} onClick={()=>setMode('list')}>リスト</button></div>
+          {mode==='board'?<div className="crm-board">{stages.map(([key,label])=>{
+            const column=visible.filter(d=>d.stage===key)
+            return <section key={key} className="crm-column" onDragOver={e=>{if(dragging&&!pending)e.preventDefault()}} onDrop={e=>{e.preventDefault();const d=deals.find(x=>x.id===dragging);setDragging(null);if(d&&!pending)change(d,key)}}>
+              <header><h2>{label} <span>{column.length}</span></h2><strong>{yen(column.reduce((s,d)=>s+estimate(d),0))}</strong></header>
+              {column.map(d=><article className="crm-card" key={d.id} draggable={!pending} onDragStart={e=>{setDragging(d.id);e.dataTransfer.setData('text/plain',d.id);e.dataTransfer.effectAllowed='move'}} onDragEnd={()=>setDragging(null)}>
+                <button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button><small>{accountName(d.account_id)}</small><strong>{yen(estimate(d))}</strong><span>開催日：{d.event_date??'未定'}</span><span>出店：{d.expected_units}台</span><span className={d.next_action_date&&d.next_action_date<today?'crm-overdue':''}>次回：{d.next_action_date??'未設定'}</span>
+              </article>)}
+              {!column.length&&<p className="crm-empty">商談なし</p>}
+            </section>
+          })}</div>:<div className="crm-table-wrap"><table><thead><tr><th>商談名</th><th>取引先</th><th>ステージ</th><th>開催日</th><th>見込額</th></tr></thead><tbody>{visible.map(d=><tr key={d.id}><td><button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button></td><td>{accountName(d.account_id)}</td><td>{stages.find(s=>s[0]===d.stage)?.[1]}</td><td>{d.event_date??'未定'}</td><td>{yen(estimate(d))}</td></tr>)}</tbody></table></div>}
+          {current&&<section className="crm-panel" key={current.id}><div className="crm-title"><div><p>{accountName(current.account_id)}</p><h2>{current.title}</h2></div><button onClick={()=>setSelected(null)}>閉じる</button></div>
+            <div className="crm-path">{stages.map(([key,label])=><button key={key} disabled={pending||current.stage===key} aria-current={current.stage===key?'step':undefined} onClick={()=>change(current,key)}>{label}</button>)}</div>
+            <p>ステージ変更は契約締結・請求・決済を実行しません。</p>
+            <div className="crm-detail"><section><h3>基本情報</h3><dl><dt>開催日</dt><dd>{current.event_date??'未定'}</dd><dt>会場</dt><dd>{current.venue||'未定'}</dd><dt>希望台数</dt><dd>{current.expected_units}</dd><dt>出店料</dt><dd>{yen(current.booth_fee_yen)}</dd><dt>仲介見込額</dt><dd>{yen(estimate(current))}</dd></dl>
+              <form onSubmit={e=>submit(e,data=>saveNextAction(current.id,data))}><label>次回対応日<input key={current.next_action_date??''} type="date" name="next_action_date" defaultValue={current.next_action_date??''}/></label><button disabled={pending}>保存</button></form>
+              <h3>関連契約</h3>{contracts.filter(c=>c.opportunity_id===current.id).map(c=><p key={c.id}><button className="crm-link" onClick={()=>{openTab('契約');setContractId(c.id)}}>{c.contract_no}</button> {c.status}</p>)}
+            </section><section><h3>活動履歴</h3><form onSubmit={e=>submit(e,data=>addActivity(current.id,data))}><label>種別<select name="kind"><option value="phone">電話</option><option value="email">メール</option><option value="meeting">商談</option><option value="note">メモ</option></select></label><label>内容<textarea name="body" required maxLength={4000}/></label><button className="crm-primary" disabled={pending}>記録する</button></form>
+              {activities.filter(a=>a.opportunity_id===current.id).map(a=><article className="crm-activity" key={a.id}><small>{a.kind} / {new Date(a.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}</small><p>{a.body}</p></article>)}
+            </section></div>
+          </section>}
+        </>}
+        {tab==='取引先'&&<div className="crm-table-wrap"><table><thead><tr><th>取引先名</th><th>担当者</th><th>メール</th><th>関連商談</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td>{a.name}<small>{a.category}</small></td><td>{a.contact_name}</td><td>{a.email}</td><td>{deals.filter(d=>d.account_id===a.id).map(d=><div key={d.id}><button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button></div>)}</td></tr>)}</tbody></table></div>}
+        {tab==='問い合わせ'&&<><p>公開フォーム接続・商談化は次段階。登録済み問い合わせの参照画面です。</p><div className="crm-table-wrap"><table><thead><tr><th>団体名</th><th>イベント</th><th>担当者</th><th>流入経路</th><th>状態</th></tr></thead><tbody>{leads.map(l=><tr key={l.id}><td>{l.organization}</td><td>{l.event_name}</td><td>{l.contact_name}</td><td>{l.source}</td><td>{l.status}</td></tr>)}</tbody></table></div></>}
+        {tab==='契約'&&<><p>参照のみ。締結・子契約作成は契約業務の検証後に有効化します。</p><div className="crm-table-wrap"><table><thead><tr><th>親契約</th><th>取引先</th><th>契約状態</th><th>子契約数</th></tr></thead><tbody>{contracts.map(c=><tr key={c.id}><td><button className="crm-link" onClick={()=>setContractId(c.id)}>{c.contract_no}</button></td><td>{accountName(c.account_id)}</td><td>{c.status}</td><td>{children.filter(x=>x.contract_id===c.id).length}</td></tr>)}</tbody></table></div>{parent&&<section className="crm-panel"><h2>{parent.contract_no} / 子契約</h2><p>請求方式：{parent.billing_mode}</p><div className="crm-table-wrap"><table><thead><tr><th>子契約番号</th><th>契約相手</th><th>出店料</th><th>契約状態</th><th>関連請求</th></tr></thead><tbody>{children.filter(c=>c.contract_id===parent.id).map(c=><tr key={c.id}><td>{c.child_no}</td><td>{c.counterparty_name}</td><td>{yen(c.booth_fee_yen)}</td><td>{c.status}</td><td>{invoices.filter(i=>i.child_contract_id===c.id).map(i=>i.invoice_no).join('、')||'なし'}</td></tr>)}</tbody></table></div><p>親契約への請求：{invoices.filter(i=>i.contract_id===parent.id).map(i=>i.invoice_no).join('、')||'なし'}</p></section>}</>}
+        {tab==='請求書'&&<><p>参照のみ。PDF・Stripe発行は未接続です。</p><div className="crm-table-wrap"><table><thead><tr><th>請求番号</th><th>関連契約</th><th>請求先</th><th>請求額</th><th>期日</th><th>請求状態</th><th>入金純額</th></tr></thead><tbody>{invoices.map(i=><tr key={i.id}><td>{i.invoice_no}</td><td>{contracts.find(c=>c.id===i.contract_id)?.contract_no??children.find(c=>c.id===i.child_contract_id)?.child_no??'不明'}</td><td>{i.billing_party}</td><td>{yen(Number(i.total_yen))}</td><td>{i.due_date}</td><td>{i.status}</td><td>{yen(collected(i.id))}</td></tr>)}</tbody></table></div></>}
+        {(tab==='売上管理'||tab==='ホーム')&&<><div className="crm-metrics"><div><small>発行済請求額（全期間）</small><strong>{yen(totalBilled)}</strong></div><div><small>回収純額（発行済分）</small><strong>{yen(totalPaid)}</strong></div><div><small>未回収残高</small><strong>{yen(outstanding)}</strong></div></div><p>売上計上とは区別した請求・入金の集計です。会計売上・Stripe手数料・MRRは未実装。</p>{tab==='ホーム'&&<button onClick={()=>openTab('商談')}>商談Kanbanを開く</button>}</>}
+        {tab==='ToDo'&&<div className="crm-table-wrap"><table><thead><tr><th>次回対応日</th><th>商談</th><th>取引先</th></tr></thead><tbody>{deals.filter(d=>d.next_action_date&&d.stage!=='lost').sort((a,b)=>(a.next_action_date??'').localeCompare(b.next_action_date??'')).map(d=><tr key={d.id}><td className={d.next_action_date&&d.next_action_date<today?'crm-overdue':''}>{d.next_action_date}</td><td><button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button></td><td>{accountName(d.account_id)}</td></tr>)}</tbody></table></div>}
+      </section>
+    </div>
+  </main>
+}
