@@ -49,3 +49,7 @@ Reviewed Atomic CRM DealList and DealCard (MIT), including opening detail while 
 - Local webpack compilation and TypeScript checking passed with test-only font responses and placeholder Supabase configuration; full prerendering requires the configured public-event database. No production credentials or font substitutions were committed.
 - Managed browser QA is blocked: the preview daemon appends Vite CLI flags (`--host`, `--strictPort`) that Next.js does not accept. No auth bypass or public CRM demo route is included.
 - Candidate SQL is still outside migrations and has not been applied to a shared database. Real staging auth/RLS tests and browser persistence/interaction checks remain required before merging or enabling internal CRM writes. Public inquiry ingestion, recruitment linkage, contracts and billing remain subsequent phases.
+
+### Build compatibility
+
+The configured Vercel preview also failed inside Turbopack's Google Font import resolver (`next/font/google queries have exactly one entry`), before type checking. `npm run build` now selects the supported Webpack builder explicitly, which passed local compilation/type checking. This keeps existing fonts, Next.js versions and runtime behavior while avoiding the observed resolver failure. Preview deployment must still pass with its actual environment.
