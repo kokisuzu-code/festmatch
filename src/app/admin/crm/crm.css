@@ -57,9 +57,8 @@
 .crm-activity{border-top:1px solid var(--crm-line);padding:10px 0;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:760px){.crm-shell{grid-template-columns:1fr}.crm-nav{flex-direction:row;overflow:auto;border-right:0;padding:8px}.crm-nav button{white-space:nowrap}.crm-main{padding:12px}.crm-header{padding:12px;flex-wrap:wrap;gap:8px}.crm-brand span{display:none}.crm-metrics,.crm-detail,.crm-form{grid-template-columns:1fr}}
 
-/* Record workspace: preserve board context while inspecting a record. */
+/* Full-page record view. Keep the board mounted to preserve its view state. */
 .crm-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;min-width:0}
-.crm-workspace-selected{grid-template-columns:minmax(0,1fr) minmax(310px,390px)}
 .crm-workspace-board{min-width:0;overflow:hidden}
 .crm-board{min-height:65vh;align-items:stretch}
 .crm-column{align-content:start;min-height:100%}
@@ -67,9 +66,9 @@
 .crm-card:hover{border-color:#92aa9c}
 .crm .crm-inline-check{display:inline-flex;align-items:center;gap:6px;margin:0;white-space:nowrap}
 .crm .crm-inline-check input{width:15px;height:15px;accent-color:#205749}
-.crm-record-panel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;min-width:0;padding:15px;gap:12px}
+.crm-record-panel{min-width:0;padding:24px;gap:20px;align-content:start;border:0;border-radius:0;min-height:100dvh}
 .crm-record-panel .crm-title{align-items:flex-start}
-.crm-record-panel .crm-title h2{overflow-wrap:anywhere;font-size:18px}
+.crm-record-panel .crm-title h1{overflow-wrap:anywhere;font-size:24px}
 .crm-record-panel .crm-path{gap:4px}
 .crm-record-panel .crm-path button{min-width:80px;font-size:12px;padding:5px 8px}
 .crm-record-tabs{display:flex;gap:4px;border-bottom:1px solid var(--crm-line);padding-bottom:8px}
@@ -79,7 +78,6 @@
 .crm-record-detail form{display:grid;gap:6px}
 .crm-record-detail form button{justify-self:start}
 .crm-record-detail input,.crm-record-detail select,.crm-record-detail textarea{width:100%;min-width:0}
-@media(max-width:1100px){.crm-workspace-selected{grid-template-columns:minmax(0,1fr)}.crm-record-panel{position:fixed;inset:0 0 0 auto;width:min(100%,440px);max-height:none;z-index:40;border-radius:0;box-shadow:-12px 0 40px #26332e33}}
 @media(max-width:480px){.crm-record-panel{width:100%;padding:12px}}
 
 .crm-notes{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -91,7 +89,21 @@
 .crm-proposal-cards{display:grid;gap:12px}
 .crm-proposal-cards dl{margin:0}
 .crm-record-tabs{flex-wrap:wrap}
-.crm-record-detail .crm-form{grid-template-columns:1fr}
+.crm-record-detail .crm-form{grid-template-columns:repeat(2,minmax(0,1fr))}
 .crm table .crm-notes{max-width:280px;min-width:120px}
 .crm-proposals td:nth-last-child(3),.crm-proposals td:last-child,.crm-proposals td:nth-child(3){white-space:nowrap}
 .crm-proposals td:nth-last-child(3){min-width:145px}
+
+.crm [hidden]{display:none!important}
+.crm-deal-open .crm-header,.crm-deal-open .crm-nav,.crm-deal-open .crm-list-title{display:none}
+.crm-deal-open .crm-shell{grid-template-columns:minmax(0,1fr);min-height:100dvh}
+.crm-deal-open .crm-main{padding:0}
+.crm-record-panel>.crm-title>button{flex-shrink:0}
+.crm-record-panel .crm-record-tabs{justify-content:flex-start}
+.crm-record-panel .crm-record-tabs button{flex:0 1 auto;min-width:120px;font-size:14px;padding:10px 18px}
+.crm-record-detail>.crm-proposals .crm-proposal-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.crm-record-detail form{max-width:960px}
+.crm-record-detail form.crm-edit-deal{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.crm-edit-deal>p,.crm-edit-deal>.crm-toolbar{grid-column:1/-1}
+.crm-record-detail>section>dl{max-width:960px;grid-template-columns:150px minmax(0,1fr);gap:14px}
+@media(max-width:760px){.crm-record-panel{padding:16px}.crm-record-panel>.crm-title{flex-wrap:wrap}.crm-record-detail .crm-form,.crm-record-detail form.crm-edit-deal{grid-template-columns:1fr}.crm-record-panel .crm-record-tabs button{min-width:0;flex:1;font-size:13px;padding:8px}.crm-record-detail>section>dl{grid-template-columns:110px minmax(0,1fr)}}
