@@ -5,9 +5,9 @@ export const stages = [
 ] as const
 export type Stage = typeof stages[number][0]
 export type Account = { id: string; name: string; category: string; contact_name: string; email: string; phone: string }
-export type Deal = { id: string; account_id: string; title: string; stage: Stage; event_date: string | null; venue: string; expected_units: number; booth_fee_yen: number; commission_bps: number; next_action_date: string | null; updated_at: string }
+export type Deal = { id: string; account_id: string; lead_id: string | null; title: string; stage: Stage; event_date: string | null; venue: string; expected_units: number; booth_fee_yen: number; commission_bps: number; next_action_date: string | null; updated_at: string }
 export type Activity = { id: string; opportunity_id: string; kind: string; body: string; created_at: string }
-export type Lead = { id: string; organization: string; contact_name: string; email: string; event_name: string; source: string; status: string; created_at: string }
+export type Lead = { id: string; organization: string; contact_name: string; email: string; phone: string; event_name: string; event_date: string | null; venue: string; notes: string; source: string; status: string; created_at: string }
 export type Contract = { id: string; contract_no: string; opportunity_id: string; account_id: string; status: string; billing_mode: string }
 export type ChildContract = { id: string; child_no: string; contract_id: string; counterparty_name: string; status: string; booth_fee_yen: number; commission_bps: number }
 export type Invoice = { id: string; invoice_no: string; contract_id: string | null; child_contract_id: string | null; billing_party: string; total_yen: number; status: string; payment_method: string; due_date: string; stripe_invoice_id: string | null }

@@ -131,7 +131,7 @@ begin
     execute format('create policy crm_insert on public.%I for insert to authenticated with check ((select auth.uid()) is not null and (select public.is_platform_admin()))',t);
   end loop;
 end $$;
-grant update (stage,next_action_date) on public.crm_opportunities to authenticated;
+grant update (stage,title,event_date,venue,expected_units,booth_fee_yen,commission_bps,next_action_date) on public.crm_opportunities to authenticated;
 create policy crm_deal_update on public.crm_opportunities for update to authenticated
 using ((select auth.uid()) is not null and (select public.is_platform_admin()))
 with check ((select auth.uid()) is not null and (select public.is_platform_admin()));
@@ -142,10 +142,22 @@ with check ((select public.is_platform_admin()) and actor_id=(select auth.uid())
 -- The stage change and audit record are committed together (invoker; RLS remains active).
 create function public.crm_record_stage() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
-  new.updated_at := now();
+  new.updated_at := greatest(clock_timestamp(), old.updated_at + interval '1 microsecond');
   if new.stage is distinct from old.stage then
     insert into public.crm_activities(opportunity_id, actor_id, kind, body)
     values (old.id, auth.uid(), 'stage', old.stage || ' -> ' || new.stage);
+  end if;
+  if row(new.title,new.event_date,new.venue,new.expected_units,new.booth_fee_yen,new.commission_bps,new.next_action_date)
+    is distinct from row(old.title,old.event_date,old.venue,old.expected_units,old.booth_fee_yen,old.commission_bps,old.next_action_date) then
+    insert into public.crm_activities(opportunity_id, actor_id, kind, body)
+    values (old.id, auth.uid(), 'note', '商談情報を更新：' || concat_ws('、',
+      case when new.title is distinct from old.title then '商談名' end,
+      case when new.event_date is distinct from old.event_date then '開催日' end,
+      case when new.venue is distinct from old.venue then '会場' end,
+      case when new.expected_units is distinct from old.expected_units then '希望台数' end,
+      case when new.booth_fee_yen is distinct from old.booth_fee_yen then '出店料' end,
+      case when new.commission_bps is distinct from old.commission_bps then '手数料率' end,
+      case when new.next_action_date is distinct from old.next_action_date then '次回対応日' end));
   end if;
   return new;
 end $$;
@@ -159,7 +171,7 @@ create policy crm_lead_update on public.crm_leads for update to authenticated
 using ((select auth.uid()) is not null and (select public.is_platform_admin()))
 with check ((select auth.uid()) is not null and (select public.is_platform_admin()));
 create function public.crm_convert_lead(p_lead_id uuid, p_account_id uuid default null)
-returns uuid language plpgsql security invoker set search_path='' as $
+returns uuid language plpgsql security invoker set search_path='' as $$
 declare l public.crm_leads%rowtype;
 declare a uuid;
 declare o uuid;
@@ -186,7 +198,7 @@ begin
     values(o,auth.uid(),'note',left('問い合わせから商談化：' || l.source || chr(10) || l.notes,4000));
   update public.crm_leads set status='converted' where id=l.id;
   return o;
-end $;
+end $$;
 revoke all on function public.crm_convert_lead(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.crm_convert_lead(uuid,uuid) to authenticated;
 

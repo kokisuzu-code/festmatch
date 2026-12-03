@@ -4,12 +4,12 @@ import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
 import { requireCrmAccess } from './access'
 import { stages } from './model'
+import { crmId as id, crmDate as date, crmVersion, dealFields, dealValues } from './validation'
 
-const id = z.string().uuid()
-const date = z.union([z.literal(''),z.string().date()]).transform(v => v || null)
 const stage = z.enum(['new','hearing','negotiation','recruiting','confirmed','completed','lost'])
 const resultError = { ok: false, message: '保存できませんでした。入力内容と権限をご確認ください。' } as const
 const resultOk = { ok: true, message: '保存しました。' } as const
+const conflict = { ok: false, message: '他の操作で更新されたか、権限がありません。再読み込みして最新の内容をご確認ください。' } as const
 
 export async function moveDeal(dealId: string, from: string, to: string, updatedAt: string) {
   const { supabase } = await requireCrmAccess()
@@ -34,9 +34,10 @@ export async function createAccount(form: FormData) {
 
 export async function createDeal(form: FormData) {
   const {supabase} = await requireCrmAccess()
-  const input = z.object({account_id:id,title:z.string().trim().min(1).max(160),event_date:date,venue:z.string().max(300),expected_units:z.coerce.number().int().min(1).max(500),booth_fee_yen:z.coerce.number().int().min(0).max(10000000),commission_bps:z.coerce.number().int().min(0).max(10000),next_action_date:date}).safeParse(Object.fromEntries(form))
+  const input = dealFields.extend({account_id:id}).safeParse(Object.fromEntries(form))
   if (!input.success) return resultError
-  const {error} = await supabase.from('crm_opportunities').insert(input.data)
+  const {account_id,...fields} = input.data
+  const {error} = await supabase.from('crm_opportunities').insert({account_id,...dealValues(fields)})
   if (error) return resultError
   revalidatePath('/admin/crm')
   return resultOk
@@ -52,12 +53,22 @@ export async function addActivity(dealId:string, form:FormData) {
   return resultOk
 }
 
-export async function saveNextAction(dealId:string, form:FormData) {
+export async function updateDeal(dealId:string, updatedAt:string, form:FormData) {
+  const {supabase} = await requireCrmAccess()
+  const input = dealFields.safeParse(Object.fromEntries(form))
+  if (!id.safeParse(dealId).success || !crmVersion.safeParse(updatedAt).success || !input.success) return resultError
+  const {data,error} = await supabase.from('crm_opportunities').update(dealValues(input.data)).eq('id',dealId).eq('updated_at',updatedAt).select('id').maybeSingle()
+  if (error || !data) return conflict
+  revalidatePath('/admin/crm')
+  return resultOk
+}
+
+export async function saveNextAction(dealId:string, updatedAt:string, form:FormData) {
   const {supabase} = await requireCrmAccess()
   const input = date.safeParse(form.get('next_action_date'))
-  if (!id.safeParse(dealId).success || !input.success) return resultError
-  const {data,error} = await supabase.from('crm_opportunities').update({next_action_date:input.data}).eq('id',dealId).select('id').maybeSingle()
-  if (error || !data) return resultError
+  if (!id.safeParse(dealId).success || !crmVersion.safeParse(updatedAt).success || !input.success) return resultError
+  const {data,error} = await supabase.from('crm_opportunities').update({next_action_date:input.data}).eq('id',dealId).eq('updated_at',updatedAt).select('id').maybeSingle()
+  if (error || !data) return conflict
   revalidatePath('/admin/crm')
   return resultOk
 }

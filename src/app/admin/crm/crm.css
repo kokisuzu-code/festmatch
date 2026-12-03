@@ -81,3 +81,7 @@
 .crm-record-detail input,.crm-record-detail select,.crm-record-detail textarea{width:100%;min-width:0}
 @media(max-width:1100px){.crm-workspace-selected{grid-template-columns:minmax(0,1fr)}.crm-record-panel{position:fixed;inset:0 0 0 auto;width:min(100%,440px);max-height:none;z-index:40;border-radius:0;box-shadow:-12px 0 40px #26332e33}}
 @media(max-width:480px){.crm-record-panel{width:100%;padding:12px}}
+
+.crm-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.crm-detail dd{min-width:0;overflow-wrap:anywhere}
+.crm-record-detail .crm-toolbar button{justify-self:auto}

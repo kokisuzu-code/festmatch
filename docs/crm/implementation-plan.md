@@ -33,3 +33,19 @@ Reviewed Atomic CRM DealList and DealCard (MIT), including opening detail while 
 - Manual lead intake and atomic conversion use security-invoker RPC with explicit role check and RLS. A row lock + unique lead reference prevent repeat conversions. Candidate SQL remains outside production migrations.
 - Added isolated PGlite regression test to exercise permission restrictions, conversion replay and stage audit with synthetic auth fixtures. Run npm test, lint, build and real staging RLS tests before merging.
 - Public website intake, recruitment linkage, contract creation, billing and live payments are deliberately not enabled. 
+
+## PR #38 continuation — 2026-12-03
+
+- Inquiry records now expose the captured phone number, event date, venue and consultation notes, with text/status filters and a link to the converted opportunity.
+- Opportunity details can edit the event name/date, venue, units, booth fee, commission and next-action date. The UI accepts percent (up to two decimals); the server validates and stores integer basis points. Creation and editing share the same fields and validation.
+- Editing and next-action saves compare the original `updated_at`; stale requests do not overwrite current data. The candidate SQL grants only the editable columns, advances the version monotonically and records changed field names in the same transaction. Identity/association fields remain non-editable.
+- Fixed the invalid dollar quoting in `crm_convert_lead`. Expanded isolated DB tests cover existing-account reuse, rollback after audit failure, stale edits, non-admin reads against populated finance tables, actor spoofing and finance write denial. These tests use a synthetic admin predicate, not the production Supabase function.
+- Completed opportunities no longer appear as open ToDo work. Renamed the child-contract prop to avoid React's reserved `children` semantics and its lint error.
+
+### Verification and remaining release gates
+
+- Full suite: 80 passed, 1 remote Supabase integration test skipped. CRM tests include SQL execution in PGlite and percent/date/amount validation.
+- CRM-scoped ESLint passes. Repository-wide lint still reports two pre-existing render-time `Date.now()` errors in `BoothApplication.tsx` and `BoothManagement.tsx`, plus five unrelated warnings.
+- Local webpack compilation and TypeScript checking passed with test-only font responses and placeholder Supabase configuration; full prerendering requires the configured public-event database. No production credentials or font substitutions were committed.
+- Managed browser QA is blocked: the preview daemon appends Vite CLI flags (`--host`, `--strictPort`) that Next.js does not accept. No auth bypass or public CRM demo route is included.
+- Candidate SQL is still outside migrations and has not been applied to a shared database. Real staging auth/RLS tests and browser persistence/interaction checks remain required before merging or enabling internal CRM writes. Public inquiry ingestion, recruitment linkage, contracts and billing remain subsequent phases.
