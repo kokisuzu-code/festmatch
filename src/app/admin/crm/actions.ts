@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
 import { requireCrmAccess } from './access'
 import { stages } from './model'
-import { crmId as id, crmDate as date, crmVersion, dealFields, dealValues } from './validation'
+import { crmId as id, crmDate as date, crmVersion, dealFields, dealValues, vendorFields, proposalFields } from './validation'
 
 const stage = z.enum(['new','hearing','negotiation','recruiting','confirmed','completed','lost'])
 const resultError = { ok: false, message: '保存できませんでした。入力内容と権限をご確認ください。' } as const
@@ -101,4 +101,38 @@ export async function convertLead(leadId:string, form:FormData) {
   if(error||typeof data!=='string') return resultError
   revalidatePath('/admin/crm')
   return {ok:true,message:'商談化しました。商談Kanbanに反映されます。'}
+}
+
+export async function createVendor(form:FormData) {
+  const {supabase}=await requireCrmAccess()
+  const input=vendorFields.safeParse(Object.fromEntries(form))
+  if(!input.success)return resultError
+  const {error}=await supabase.from('crm_vendors').insert(input.data)
+  if(error)return resultError
+  revalidatePath('/admin/crm');return resultOk
+}
+export async function updateVendor(vendorId:string,updatedAt:string,form:FormData) {
+  const {supabase}=await requireCrmAccess()
+  const input=vendorFields.safeParse(Object.fromEntries(form))
+  if(!id.safeParse(vendorId).success||!crmVersion.safeParse(updatedAt).success||!input.success)return resultError
+  const {data,error}=await supabase.from('crm_vendors').update(input.data).eq('id',vendorId).eq('updated_at',updatedAt).select('id').maybeSingle()
+  if(error||!data)return conflict
+  revalidatePath('/admin/crm');return resultOk
+}
+export async function createProposal(form:FormData) {
+  const {supabase}=await requireCrmAccess()
+  const input=proposalFields.extend({opportunity_id:id,vendor_id:id}).safeParse(Object.fromEntries(form))
+  if(!input.success)return resultError
+  const {error}=await supabase.from('crm_proposals').insert(input.data)
+  if(error?.code==='23505')return {ok:false,message:'この商談にはすでに同じベンダーが登録されています。既存の提案を編集してください。'}
+  if(error)return resultError
+  revalidatePath('/admin/crm');return resultOk
+}
+export async function updateProposal(proposalId:string,updatedAt:string,form:FormData) {
+  const {supabase}=await requireCrmAccess()
+  const input=proposalFields.safeParse(Object.fromEntries(form))
+  if(!id.safeParse(proposalId).success||!crmVersion.safeParse(updatedAt).success||!input.success)return resultError
+  const {data,error}=await supabase.from('crm_proposals').update(input.data).eq('id',proposalId).eq('updated_at',updatedAt).select('id').maybeSingle()
+  if(error||!data)return conflict
+  revalidatePath('/admin/crm');return resultOk
 }

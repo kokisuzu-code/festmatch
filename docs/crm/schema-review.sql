@@ -47,6 +47,35 @@ create table public.crm_activities (
   body text not null check (char_length(trim(body)) between 1 and 4000),
   created_at timestamptz not null default now()
 );
+-- Organizer accounts own opportunities; vendors are reusable across organizers/events.
+create table public.crm_vendors (
+  id uuid primary key default gen_random_uuid(),
+  vendor_number integer generated always as identity (start with 10001) unique not null,
+  name text not null check (char_length(trim(name)) between 1 and 160),
+  category text not null default '' check (char_length(category)<=100),
+  contact_name text not null default '' check (char_length(contact_name)<=100),
+  email text not null default '' check (char_length(email)<=254),
+  phone text not null default '' check (char_length(phone)<=40),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table public.crm_proposals (
+  id uuid primary key default gen_random_uuid(),
+  opportunity_id uuid not null references public.crm_opportunities(id),
+  vendor_id uuid not null references public.crm_vendors(id),
+  amount_yen integer check (amount_yen between 0 and 10000000),
+  amount_note text not null default '' check (char_length(amount_note)<=160),
+  tax_basis text not null default 'undecided' check (tax_basis in ('undecided','inclusive','exclusive')),
+  status text not null default 'candidate' check (status in ('candidate','proposed','accepted','declined','on_hold','withdrawn')),
+  vendor_response text not null default 'unconfirmed' check (vendor_response in ('unconfirmed','available','unavailable','on_hold')),
+  proposed_on date,
+  response_due date,
+  notes text not null default '' check (char_length(notes)<=4000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(opportunity_id,vendor_id)
+);
+create index crm_proposals_vendor_idx on public.crm_proposals(vendor_id);
 create table public.crm_contracts (
   id uuid primary key default gen_random_uuid(),
   contract_no text unique not null,
@@ -118,7 +147,7 @@ create index crm_payments_invoice_idx on public.crm_payments(invoice_id);
 do $$
 declare t text;
 begin
-  foreach t in array array['crm_accounts','crm_leads','crm_opportunities','crm_activities','crm_contracts','crm_child_contracts','crm_invoices','crm_payments','crm_stripe_events'] loop
+  foreach t in array array['crm_accounts','crm_leads','crm_opportunities','crm_activities','crm_vendors','crm_proposals','crm_contracts','crm_child_contracts','crm_invoices','crm_payments','crm_stripe_events'] loop
     execute format('alter table public.%I enable row level security',t);
     execute format('revoke all on public.%I from public, anon, authenticated',t);
     if t <> 'crm_stripe_events' then
@@ -131,6 +160,42 @@ begin
     execute format('create policy crm_insert on public.%I for insert to authenticated with check ((select auth.uid()) is not null and (select public.is_platform_admin()))',t);
   end loop;
 end $$;
+-- IDs/links are immutable from the application. Clients cannot override numeric IDs,
+-- including INSERT OVERRIDING SYSTEM VALUE, because insert is column-scoped.
+revoke all on sequence public.crm_vendors_vendor_number_seq from public, anon, authenticated;
+grant insert (name,category,contact_name,email,phone), update (name,category,contact_name,email,phone) on public.crm_vendors to authenticated;
+grant insert (opportunity_id,vendor_id,amount_yen,amount_note,tax_basis,status,vendor_response,proposed_on,response_due,notes),
+  update (amount_yen,amount_note,tax_basis,status,vendor_response,proposed_on,response_due,notes) on public.crm_proposals to authenticated;
+do $$
+declare t text;
+begin
+  foreach t in array array['crm_vendors','crm_proposals'] loop
+    execute format('create policy crm_insert on public.%I for insert to authenticated with check ((select auth.uid()) is not null and (select public.is_platform_admin()))',t);
+    execute format('create policy crm_update on public.%I for update to authenticated using ((select auth.uid()) is not null and (select public.is_platform_admin())) with check ((select auth.uid()) is not null and (select public.is_platform_admin()))',t);
+  end loop;
+end $$;
+create function public.crm_touch_vendor() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  new.updated_at := greatest(clock_timestamp(),old.updated_at+interval '1 microsecond');
+  return new;
+end $$;
+create trigger crm_vendor_version before update on public.crm_vendors for each row execute function public.crm_touch_vendor();
+create function public.crm_record_proposal() returns trigger language plpgsql security invoker set search_path='' as $$
+declare vendor_no integer;
+begin
+  if tg_op='UPDATE' then
+    new.updated_at := greatest(clock_timestamp(),old.updated_at+interval '1 microsecond');
+  end if;
+  select vendor_number into vendor_no from public.crm_vendors where id=new.vendor_id;
+  insert into public.crm_activities(opportunity_id,actor_id,kind,body)
+  values(new.opportunity_id,auth.uid(),'note',
+    'ベンダーID ' || vendor_no || ' の提案' || case when tg_op='INSERT' then '登録' else '更新' end ||
+    ' / 主催者: ' || new.status || ' / ベンダー: ' || new.vendor_response ||
+    ' / 金額: ' || coalesce(new.amount_yen::text,'未定') || ' / 税区分: ' || new.tax_basis);
+  return new;
+end $$;
+create trigger crm_proposal_audit before insert or update on public.crm_proposals for each row execute function public.crm_record_proposal();
+
 grant update (stage,title,event_date,venue,expected_units,booth_fee_yen,commission_bps,next_action_date) on public.crm_opportunities to authenticated;
 create policy crm_deal_update on public.crm_opportunities for update to authenticated
 using ((select auth.uid()) is not null and (select public.is_platform_admin()))

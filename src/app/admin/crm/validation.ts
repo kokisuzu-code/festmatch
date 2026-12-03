@@ -22,3 +22,15 @@ export function dealValues(input: z.output<typeof dealFields>) {
   const { commission_percent, ...rest } = input
   return { ...rest, commission_bps: commission_percent }
 }
+
+export const vendorFields = z.object({
+  name:z.string().trim().min(1).max(160), category:z.string().trim().max(100),
+  contact_name:z.string().trim().max(100), email:z.union([z.literal(''),z.string().trim().email().max(254)]),phone:z.string().trim().max(40),
+})
+export const proposalFields = z.object({
+  amount_yen:z.union([z.literal('').transform(()=>null),requiredNumber.pipe(z.number().int().min(0).max(10000000))]),
+  amount_note:z.string().trim().max(160), tax_basis:z.enum(['undecided','inclusive','exclusive']),
+  status:z.enum(['candidate','proposed','accepted','declined','on_hold','withdrawn']),
+  vendor_response:z.enum(['unconfirmed','available','unavailable','on_hold']),
+  proposed_on:crmDate,response_due:crmDate,notes:z.string().trim().max(4000),
+})

@@ -32,3 +32,15 @@ test('CRM rejects missing numeric fields, invalid calendar dates, fractional yen
     { booth_fee_yen: '10000001' }, { commission_percent: '100.01' }, { commission_percent: '20.001' },
   ]) assert.equal(dealFields.safeParse({ ...valid, ...patch }).success, false, JSON.stringify(patch))
 })
+
+import { proposalFields, vendorFields } from '../src/app/admin/crm/validation.ts'
+test('proposal amounts can be unknown, never silently zero; statuses and dates are validated',()=>{
+ const valid={amount_yen:'',amount_note:'出店料 / 1日',tax_basis:'undecided',status:'candidate',vendor_response:'unconfirmed',proposed_on:'',response_due:'',notes:''}
+ assert.equal(proposalFields.parse(valid).amount_yen,null)
+ assert.equal(proposalFields.parse({...valid,amount_yen:'0'}).amount_yen,0)
+ assert.equal(proposalFields.parse({...valid,amount_yen:'33000'}).amount_yen,33000)
+ for(const patch of [{amount_yen:null},{amount_yen:' '},{amount_yen:'-1'},{amount_yen:'1.5'},{amount_yen:'10000001'},{status:'issued'},{tax_basis:'10%'},{proposed_on:'2026-02-30'},{vendor_response:'accepted'}])assert.equal(proposalFields.safeParse({...valid,...patch}).success,false)
+ assert.equal(vendorFields.safeParse({name:' ',category:'',contact_name:'',email:'',phone:''}).success,false)
+ const vendor=vendorFields.parse({name:'Kitchen',category:'',contact_name:'',email:'',phone:'',vendor_number:999,id:'spoof'})
+ assert.equal('vendor_number' in vendor,false);assert.equal('id' in vendor,false)
+})

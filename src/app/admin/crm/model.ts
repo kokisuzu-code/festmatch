@@ -14,3 +14,8 @@ export type Invoice = { id: string; invoice_no: string; contract_id: string | nu
 export type Payment = { id: string; invoice_id: string; amount_yen: number; kind: 'payment' | 'refund'; effective_at: string }
 export const estimate = (d: Deal) => Math.round(d.expected_units * d.booth_fee_yen * d.commission_bps / 10000)
 export const yen = (amount: number) => new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY'}).format(amount)
+
+export type Vendor = Account & { vendor_number:number; updated_at:string }
+export const proposalStatuses = [['candidate','候補'],['proposed','提案済み'],['accepted','採用'],['declined','見送り'],['on_hold','保留'],['withdrawn','取下げ']] as const
+export const vendorResponses = [['unconfirmed','未確認'],['available','出店可能'],['unavailable','出店不可'],['on_hold','確認中']] as const
+export type Proposal = { id:string; opportunity_id:string; vendor_id:string; amount_yen:number|null; amount_note:string; tax_basis:'undecided'|'inclusive'|'exclusive'; status:typeof proposalStatuses[number][0]; vendor_response:typeof vendorResponses[number][0]; proposed_on:string|null; response_due:string|null; notes:string; updated_at:string }

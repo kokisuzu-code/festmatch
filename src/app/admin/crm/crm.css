@@ -85,3 +85,13 @@
 .crm-notes{white-space:pre-wrap;overflow-wrap:anywhere}
 .crm-detail dd{min-width:0;overflow-wrap:anywhere}
 .crm-record-detail .crm-toolbar button{justify-self:auto}
+
+.crm-proposals{display:grid;gap:16px;min-width:0}
+.crm-proposals>.crm-table-wrap table{min-width:1050px}
+.crm-proposal-cards{display:grid;gap:12px}
+.crm-proposal-cards dl{margin:0}
+.crm-record-tabs{flex-wrap:wrap}
+.crm-record-detail .crm-form{grid-template-columns:1fr}
+.crm table .crm-notes{max-width:280px;min-width:120px}
+.crm-proposals td:nth-last-child(3),.crm-proposals td:last-child,.crm-proposals td:nth-child(3){white-space:nowrap}
+.crm-proposals td:nth-last-child(3){min-width:145px}
