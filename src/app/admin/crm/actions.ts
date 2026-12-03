@@ -1,0 +1,63 @@
+'use server'
+
+import { z } from 'zod'
+import { revalidatePath } from 'next/cache'
+import { requireCrmAccess } from './access'
+import { stages } from './model'
+
+const id = z.string().uuid()
+const date = z.union([z.literal(''),z.string().date()]).transform(v => v || null)
+const stage = z.enum(['new','hearing','negotiation','recruiting','confirmed','completed','lost'])
+const resultError = { ok: false, message: '保存できませんでした。入力内容と権限をご確認ください。' } as const
+const resultOk = { ok: true, message: '保存しました。' } as const
+
+export async function moveDeal(dealId: string, from: string, to: string, updatedAt: string) {
+  const { supabase } = await requireCrmAccess()
+  const input = z.object({dealId:id,from:stage,to:stage,updatedAt:z.string().datetime({offset:true})}).safeParse({dealId,from,to,updatedAt})
+  if (!input.success || !stages.some(s=>s[0]===to)) return resultError
+  if (from === to) return resultOk
+  const { data, error } = await supabase.from('crm_opportunities').update({stage:to}).eq('id',dealId).eq('stage',from).eq('updated_at',updatedAt).select('id').maybeSingle()
+  if (error || !data) return {ok:false,message:'他の操作で更新されたか、権限がありません。再読み込みしてください。'}
+  revalidatePath('/admin/crm')
+  return resultOk
+}
+
+export async function createAccount(form: FormData) {
+  const { supabase } = await requireCrmAccess()
+  const input = z.object({name:z.string().trim().min(1).max(160),category:z.string().max(100),contact_name:z.string().max(100),email:z.union([z.literal(''),z.string().email().max(254)]),phone:z.string().max(40)}).safeParse(Object.fromEntries(form))
+  if (!input.success) return resultError
+  const {error} = await supabase.from('crm_accounts').insert(input.data)
+  if (error) return resultError
+  revalidatePath('/admin/crm')
+  return resultOk
+}
+
+export async function createDeal(form: FormData) {
+  const {supabase} = await requireCrmAccess()
+  const input = z.object({account_id:id,title:z.string().trim().min(1).max(160),event_date:date,venue:z.string().max(300),expected_units:z.coerce.number().int().min(1).max(500),booth_fee_yen:z.coerce.number().int().min(0).max(10000000),commission_bps:z.coerce.number().int().min(0).max(10000),next_action_date:date}).safeParse(Object.fromEntries(form))
+  if (!input.success) return resultError
+  const {error} = await supabase.from('crm_opportunities').insert(input.data)
+  if (error) return resultError
+  revalidatePath('/admin/crm')
+  return resultOk
+}
+
+export async function addActivity(dealId:string, form:FormData) {
+  const {supabase,user} = await requireCrmAccess()
+  const input = z.object({kind:z.enum(['phone','email','meeting','note']),body:z.string().trim().min(1).max(4000)}).safeParse(Object.fromEntries(form))
+  if (!id.safeParse(dealId).success || !input.success) return resultError
+  const {error} = await supabase.from('crm_activities').insert({...input.data,opportunity_id:dealId,actor_id:user.id})
+  if (error) return resultError
+  revalidatePath('/admin/crm')
+  return resultOk
+}
+
+export async function saveNextAction(dealId:string, form:FormData) {
+  const {supabase} = await requireCrmAccess()
+  const input = date.safeParse(form.get('next_action_date'))
+  if (!id.safeParse(dealId).success || !input.success) return resultError
+  const {data,error} = await supabase.from('crm_opportunities').update({next_action_date:input.data}).eq('id',dealId).select('id').maybeSingle()
+  if (error || !data) return resultError
+  revalidatePath('/admin/crm')
+  return resultOk
+}
