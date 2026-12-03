@@ -61,3 +61,33 @@ export async function saveNextAction(dealId:string, form:FormData) {
   revalidatePath('/admin/crm')
   return resultOk
 }
+
+export async function createLead(form: FormData) {
+  const {supabase} = await requireCrmAccess()
+  const input = z.object({
+    organization:z.string().trim().min(1).max(160),
+    contact_name:z.string().trim().max(100),
+    email:z.union([z.literal(''),z.string().trim().email().max(254)]),
+    phone:z.string().trim().max(40),
+    event_name:z.string().trim().max(160),
+    event_date:date,
+    venue:z.string().trim().max(300),
+    notes:z.string().trim().max(4000),
+    source:z.enum(['phone','email','referral','manual']),
+  }).safeParse(Object.fromEntries(form))
+  if (!input.success) return resultError
+  const {error}=await supabase.from('crm_leads').insert(input.data)
+  if(error) return resultError
+  revalidatePath('/admin/crm')
+  return resultOk
+}
+
+export async function convertLead(leadId:string, form:FormData) {
+  const {supabase}=await requireCrmAccess()
+  const input=z.object({leadId:id,accountId:z.union([z.literal(''),id])}).safeParse({leadId,accountId:form.get('account_id')})
+  if(!input.success) return resultError
+  const {data,error}=await supabase.rpc('crm_convert_lead',{p_lead_id:input.data.leadId,p_account_id:input.data.accountId||null})
+  if(error||typeof data!=='string') return resultError
+  revalidatePath('/admin/crm')
+  return {ok:true,message:'商談化しました。商談Kanbanに反映されます。'}
+}
