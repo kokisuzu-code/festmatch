@@ -16,6 +16,10 @@ export default function Console({accounts,deals,activities,leads,contracts,child
   const [tab,setTab] = useState<Tab>('商談')
   const [mode,setMode] = useState<'board'|'list'>('board')
   const [query,setQuery] = useState('')
+  const [accountFilter,setAccountFilter] = useState('all')
+  const [dueFilter,setDueFilter] = useState('all')
+  const [showClosed,setShowClosed] = useState(false)
+  const [recordTab,setRecordTab] = useState<'details'|'activity'|'contracts'>('details')
   const [selected,setSelected] = useState<string|null>(null)
   const [contractId,setContractId] = useState<string|null>(null)
   const [create,setCreate] = useState<'account'|'deal'|null>(null)
@@ -24,14 +28,16 @@ export default function Console({accounts,deals,activities,leads,contracts,child
   const [pending,startTransition] = useTransition()
   const current = deals.find(d=>d.id===selected)
   const accountName = (id:string) => accounts.find(a=>a.id===id)?.name??'取引先未取得'
-  const visible = deals.filter(d=>[d.title,accountName(d.account_id),d.venue].join(' ').toLowerCase().includes(query.toLowerCase()))
+  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+  const activeStages = stages.filter(([stage])=>showClosed||!['completed','lost'].includes(stage))
+  const visible = deals.filter(d=>[d.title,accountName(d.account_id),d.venue].join(' ').toLowerCase().includes(query.trim().toLowerCase()) && (showClosed||!['completed','lost'].includes(d.stage)) && (accountFilter==='all'||d.account_id===accountFilter) && (dueFilter==='all'||(dueFilter==='unset'?!d.next_action_date:!!d.next_action_date&&(dueFilter==='today'?d.next_action_date===today:d.next_action_date<today))))
   const issued = invoices.filter(i=>i.status==='issued'||i.status==='sent')
   const collected = (id:string) => payments.filter(p=>p.invoice_id===id).reduce((sum,p)=>sum+(p.kind==='refund'?-p.amount_yen:p.amount_yen),0)
   const totalBilled = issued.reduce((sum,i)=>sum+Number(i.total_yen),0)
   const totalPaid = issued.reduce((sum,i)=>sum+collected(i.id),0)
   const outstanding = issued.reduce((sum,i)=>sum+Math.max(0,Number(i.total_yen)-collected(i.id)),0)
   const parent = contracts.find(c=>c.id===contractId)
-  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+
   const truncated = [accounts,deals,activities,leads,contracts,children,invoices,payments].some(rows=>rows.length>=1000)
   function run(fn:()=>Promise<Result>, success?:()=>void) {
     if (pending) return
@@ -53,7 +59,7 @@ export default function Console({accounts,deals,activities,leads,contracts,child
   function change(d:Deal,to:Stage) {
     if(d.stage!==to) run(()=>moveDeal(d.id,d.stage,to,d.updated_at))
   }
-  function openDeal(id:string) {setSelected(id);setTab('商談');setCreate(null)}
+  function openDeal(id:string) {setSelected(id);setTab('商談');setCreate(null);setRecordTab('details')}
   function openTab(t:Tab) {setTab(t);setCreate(null);setSelected(null);setContractId(null)}
   return <main className="crm">
     <header className="crm-header"><Link href="/admin" className="crm-brand">FestMatch <span>Business Console</span></Link><span>運営者専用 / CRM</span><Link href="/admin">運営管理</Link></header>
@@ -73,27 +79,26 @@ export default function Console({accounts,deals,activities,leads,contracts,child
         {tab==='商談'&&<>
           <div className="crm-metrics"><div><small>進行中の商談</small><strong>{deals.filter(d=>!['confirmed','completed','lost'].includes(d.stage)).length}件</strong></div><div><small>進行中の仲介見込額</small><strong>{yen(deals.filter(d=>!['confirmed','completed','lost'].includes(d.stage)).reduce((s,d)=>s+estimate(d),0))}</strong></div><div><small>出店確定の仲介見込額</small><strong>{yen(deals.filter(d=>d.stage==='confirmed').reduce((s,d)=>s+estimate(d),0))}</strong></div></div>
           {!accounts.length&&<p>商談を作成するには、先に取引先を登録してください。 <button onClick={()=>{openTab('取引先');setCreate('account')}}>取引先を追加</button></p>}
-          <div className="crm-toolbar"><input aria-label="商談検索" placeholder="商談名・取引先・会場で検索" value={query} onChange={e=>setQuery(e.target.value)}/><span>{visible.length}件</span><button aria-pressed={mode==='board'} onClick={()=>setMode('board')}>Kanban</button><button aria-pressed={mode==='list'} onClick={()=>setMode('list')}>リスト</button></div>
-          {mode==='board'?<div className="crm-board">{stages.map(([key,label])=>{
+          <div className="crm-toolbar"><input aria-label="商談検索" placeholder="商談名・取引先・会場で検索" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="取引先で絞り込み" value={accountFilter} onChange={e=>setAccountFilter(e.target.value)}><option value="all">すべての取引先</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="対応期限で絞り込み" value={dueFilter} onChange={e=>setDueFilter(e.target.value)}><option value="all">すべての対応期限</option><option value="today">本日対応</option><option value="overdue">期限超過</option><option value="unset">次回対応未設定</option></select><label className="crm-inline-check"><input type="checkbox" checked={showClosed} onChange={e=>setShowClosed(e.target.checked)}/>完了・失注も表示</label><span>{visible.length}件</span><button aria-pressed={mode==='board'} onClick={()=>setMode('board')}>Kanban</button><button aria-pressed={mode==='list'} onClick={()=>setMode('list')}>リスト</button></div>
+          <div className={current?'crm-workspace crm-workspace-selected':'crm-workspace'}><div className="crm-workspace-board">{mode==='board'?<div className="crm-board" style={{gridTemplateColumns:'repeat('+activeStages.length+', minmax(188px,1fr))'}}>{activeStages.map(([key,label])=>{
             const column=visible.filter(d=>d.stage===key)
             return <section key={key} className="crm-column" onDragOver={e=>{if(dragging&&!pending)e.preventDefault()}} onDrop={e=>{e.preventDefault();const d=deals.find(x=>x.id===dragging);setDragging(null);if(d&&!pending)change(d,key)}}>
               <header><h2>{label} <span>{column.length}</span></h2><strong>{yen(column.reduce((s,d)=>s+estimate(d),0))}</strong></header>
-              {column.map(d=><article className="crm-card" key={d.id} draggable={!pending} onDragStart={e=>{setDragging(d.id);e.dataTransfer.setData('text/plain',d.id);e.dataTransfer.effectAllowed='move'}} onDragEnd={()=>setDragging(null)}>
-                <button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button><small>{accountName(d.account_id)}</small><strong>{yen(estimate(d))}</strong><span>開催日：{d.event_date??'未定'}</span><span>出店：{d.expected_units}台</span><span className={d.next_action_date&&d.next_action_date<today?'crm-overdue':''}>次回：{d.next_action_date??'未設定'}</span>
+              {column.map(d=><article className={'crm-card'+(selected===d.id?' crm-card-selected':'')} key={d.id} draggable={!pending} onDragStart={e=>{setDragging(d.id);e.dataTransfer.setData('text/plain',d.id);e.dataTransfer.effectAllowed='move'}} onDragEnd={()=>setDragging(null)}>
+                <button className="crm-link" aria-pressed={selected===d.id} onClick={()=>openDeal(d.id)}>{d.title}</button><small>{accountName(d.account_id)}</small><strong>{yen(estimate(d))}</strong><span>開催日：{d.event_date??'未定'}</span><span>出店：{d.expected_units}台</span><span className={d.next_action_date&&d.next_action_date<today?'crm-overdue':''}>次回：{d.next_action_date??'未設定'}</span>
               </article>)}
               {!column.length&&<p className="crm-empty">商談なし</p>}
             </section>
           })}</div>:<div className="crm-table-wrap"><table><thead><tr><th>商談名</th><th>取引先</th><th>ステージ</th><th>開催日</th><th>見込額</th></tr></thead><tbody>{visible.map(d=><tr key={d.id}><td><button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button></td><td>{accountName(d.account_id)}</td><td>{stages.find(s=>s[0]===d.stage)?.[1]}</td><td>{d.event_date??'未定'}</td><td>{yen(estimate(d))}</td></tr>)}</tbody></table></div>}
-          {current&&<section className="crm-panel" key={current.id}><div className="crm-title"><div><p>{accountName(current.account_id)}</p><h2>{current.title}</h2></div><button onClick={()=>setSelected(null)}>閉じる</button></div>
+          </div>{current&&<aside className="crm-panel crm-record-panel" aria-label="商談詳細" key={current.id} onKeyDown={e=>{if(e.key==='Escape')setSelected(null)}}><div className="crm-title"><div><p>{accountName(current.account_id)}</p><h2>{current.title}</h2></div><button onClick={()=>setSelected(null)}>閉じる</button></div>
             <div className="crm-path">{stages.map(([key,label])=><button key={key} disabled={pending||current.stage===key} aria-current={current.stage===key?'step':undefined} onClick={()=>change(current,key)}>{label}</button>)}</div>
             <p>ステージ変更は契約締結・請求・決済を実行しません。</p>
-            <div className="crm-detail"><section><h3>基本情報</h3><dl><dt>開催日</dt><dd>{current.event_date??'未定'}</dd><dt>会場</dt><dd>{current.venue||'未定'}</dd><dt>希望台数</dt><dd>{current.expected_units}</dd><dt>出店料</dt><dd>{yen(current.booth_fee_yen)}</dd><dt>仲介見込額</dt><dd>{yen(estimate(current))}</dd></dl>
+            <div className="crm-record-tabs">{([['details','詳細'],['activity','活動履歴'],['contracts','関連契約']] as const).map(([key,label])=><button key={key} aria-pressed={recordTab===key} onClick={()=>setRecordTab(key)}>{label}</button>)}</div><div className="crm-detail crm-record-detail">{recordTab==='details'&&<section><h3>基本情報</h3><dl><dt>開催日</dt><dd>{current.event_date??'未定'}</dd><dt>会場</dt><dd>{current.venue||'未定'}</dd><dt>希望台数</dt><dd>{current.expected_units}</dd><dt>出店料</dt><dd>{yen(current.booth_fee_yen)}</dd><dt>仲介見込額</dt><dd>{yen(estimate(current))}</dd></dl>
               <form onSubmit={e=>submit(e,data=>saveNextAction(current.id,data))}><label>次回対応日<input key={current.next_action_date??''} type="date" name="next_action_date" defaultValue={current.next_action_date??''}/></label><button disabled={pending}>保存</button></form>
-              <h3>関連契約</h3>{contracts.filter(c=>c.opportunity_id===current.id).map(c=><p key={c.id}><button className="crm-link" onClick={()=>{openTab('契約');setContractId(c.id)}}>{c.contract_no}</button> {c.status}</p>)}
-            </section><section><h3>活動履歴</h3><form onSubmit={e=>submit(e,data=>addActivity(current.id,data))}><label>種別<select name="kind"><option value="phone">電話</option><option value="email">メール</option><option value="meeting">商談</option><option value="note">メモ</option></select></label><label>内容<textarea name="body" required maxLength={4000}/></label><button className="crm-primary" disabled={pending}>記録する</button></form>
+              </section>}{recordTab==='contracts'&&<section><h3>関連契約</h3>{!contracts.some(c=>c.opportunity_id===current.id)&&<p>関連契約なし</p>}{contracts.filter(c=>c.opportunity_id===current.id).map(c=><p key={c.id}><button className="crm-link" onClick={()=>{openTab('契約');setContractId(c.id)}}>{c.contract_no}</button> {c.status}</p>)}</section>}{recordTab==='activity'&&<section><h3>活動履歴</h3><form onSubmit={e=>submit(e,data=>addActivity(current.id,data))}><label>種別<select name="kind"><option value="phone">電話</option><option value="email">メール</option><option value="meeting">商談</option><option value="note">メモ</option></select></label><label>内容<textarea name="body" required maxLength={4000}/></label><button className="crm-primary" disabled={pending}>記録する</button></form>
               {activities.filter(a=>a.opportunity_id===current.id).map(a=><article className="crm-activity" key={a.id}><small>{a.kind} / {new Date(a.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}</small><p>{a.body}</p></article>)}
-            </section></div>
-          </section>}
+            </section>}</div>
+          </aside>}</div>
         </>}
         {tab==='取引先'&&<div className="crm-table-wrap"><table><thead><tr><th>取引先名</th><th>担当者</th><th>メール</th><th>関連商談</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td>{a.name}<small>{a.category}</small></td><td>{a.contact_name}</td><td>{a.email}</td><td>{deals.filter(d=>d.account_id===a.id).map(d=><div key={d.id}><button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button></div>)}</td></tr>)}</tbody></table></div>}
         {tab==='問い合わせ'&&<><p>公開フォーム接続・商談化は次段階。登録済み問い合わせの参照画面です。</p><div className="crm-table-wrap"><table><thead><tr><th>団体名</th><th>イベント</th><th>担当者</th><th>流入経路</th><th>状態</th></tr></thead><tbody>{leads.map(l=><tr key={l.id}><td>{l.organization}</td><td>{l.event_name}</td><td>{l.contact_name}</td><td>{l.source}</td><td>{l.status}</td></tr>)}</tbody></table></div></>}
