@@ -10,7 +10,7 @@ export type Activity = { id: string; opportunity_id: string; kind: string; body:
 export type Lead = { id: string; organization: string; contact_name: string; email: string; phone: string; event_name: string; event_date: string | null; venue: string; notes: string; source: string; status: string; created_at: string }
 export type Contract = { id: string; contract_no: string; opportunity_id: string; account_id: string; status: string; billing_mode: string }
 export type ChildContract = { id: string; child_no: string; contract_id: string; counterparty_name: string; status: string; booth_fee_yen: number; commission_bps: number }
-export type Invoice = { id: string; invoice_no: string; contract_id: string | null; child_contract_id: string | null; billing_party: string; total_yen: number; status: string; payment_method: string; due_date: string; stripe_invoice_id: string | null }
+export type Invoice = { id: string; invoice_no: string; contract_id: string | null; child_contract_id: string | null; billing_party: string; billing_email: string; service_code: string; net_yen: number; tax_yen: number; issued_at: string | null; total_yen: number; status: string; payment_method: string; due_date: string; stripe_invoice_id: string | null }
 export type Payment = { id: string; invoice_id: string; amount_yen: number; kind: 'payment' | 'refund'; effective_at: string }
 export const estimate = (d: Deal) => Math.round(d.expected_units * d.booth_fee_yen * d.commission_bps / 10000)
 export const yen = (amount: number) => new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY'}).format(amount)

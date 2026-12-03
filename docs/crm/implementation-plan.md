@@ -53,3 +53,11 @@ Reviewed Atomic CRM DealList and DealCard (MIT), including opening detail while 
 ### Build compatibility
 
 The configured Vercel preview also failed inside Turbopack's Google Font import resolver (`next/font/google queries have exactly one entry`), before type checking. `npm run build` now selects the supported Webpack builder explicitly, which passed local compilation/type checking. This keeps existing fonts, Next.js versions and runtime behavior while avoiding the observed resolver failure. Preview deployment must still pass with its actual environment.
+
+### Existing invoice PDF export — 2026-12-03
+
+- Bank-transfer invoice rows now offer direct PDF download. Initial issuer/bank settings are explicitly saved in this browser's localStorage, scoped to the signed-in administrator ID; they can be deleted from the settings panel. This is not an organization-wide settings store or an archived invoice repository.
+- The export uses the recorded recipient, invoice number, issued date, due date, net/tax/total. It does not calculate billable amounts from estimated opportunity commission. Service/event labels come from the current linked records; historical immutable descriptions and issuer snapshots remain part of the later issuance transaction.
+- No finance write, issue-status transition, new invoice creation, mail, Stripe or payment call is introduced. Drafts carry a draft label, cancelled/unsupported rows are blocked, and issued rows need an issue date. The independent sample Site always marks its PDFs as specimens.
+- A4 Japanese content is rendered locally to a 2x canvas and embedded in a JPEG-backed PDF, without external font/PDF services or new dependencies. Text is rasterized (not selectable/searchable). Overlong content fails with an actionable message rather than downloading clipped output. This is an initial single-summary-line bank-transfer export, not multi-line or multi-tax-rate invoicing.
+- TypeScript and CRM ESLint pass; full suite: 85 passed, 1 remote integration test skipped. New tests check recorded amounts, JST dates, draft/sample labeling, invalid totals/dates/settings and cancelled/Stripe rejection. Independent PDF parsing and rendering verified single-page A4 output and Japanese sample layout.

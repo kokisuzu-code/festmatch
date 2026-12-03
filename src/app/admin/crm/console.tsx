@@ -5,14 +5,15 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { addActivity, createAccount, createDeal, moveDeal, updateDeal, saveNextAction, createLead, convertLead } from './actions'
 import DealFields from './deal-fields'
+import InvoiceWorkspace from './invoice-workspace'
 import { stages, estimate, yen, type Account, type Deal, type Activity, type Lead, type Contract, type ChildContract, type Invoice, type Payment, type Stage } from './model'
 
-type Props = { accounts:Account[]; deals:Deal[]; activities:Activity[]; leads:Lead[]; contracts:Contract[]; childContracts:ChildContract[]; invoices:Invoice[]; payments:Payment[] }
+type Props = { sampleMode?:boolean; issuerStorageKey?:string; accounts:Account[]; deals:Deal[]; activities:Activity[]; leads:Lead[]; contracts:Contract[]; childContracts:ChildContract[]; invoices:Invoice[]; payments:Payment[] }
 type Result = {ok:boolean;message:string}
 const tabs = ['ホーム','問い合わせ','取引先','商談','契約','請求書','売上管理','ToDo'] as const
 type Tab = typeof tabs[number]
 
-export default function Console({accounts,deals,activities,leads,contracts,childContracts,invoices,payments}:Props) {
+export default function Console({sampleMode=false,issuerStorageKey,accounts,deals,activities,leads,contracts,childContracts,invoices,payments}:Props) {
   const router = useRouter()
   const [tab,setTab] = useState<Tab>('商談')
   const [mode,setMode] = useState<'board'|'list'>('board')
@@ -119,7 +120,7 @@ export default function Console({accounts,deals,activities,leads,contracts,child
           </section>}
         </>}
         {tab==='契約'&&<><p>参照のみ。締結・子契約作成は契約業務の検証後に有効化します。</p><div className="crm-table-wrap"><table><thead><tr><th>親契約</th><th>取引先</th><th>契約状態</th><th>子契約数</th></tr></thead><tbody>{contracts.map(c=><tr key={c.id}><td><button className="crm-link" onClick={()=>setContractId(c.id)}>{c.contract_no}</button></td><td>{accountName(c.account_id)}</td><td>{c.status}</td><td>{childContracts.filter(x=>x.contract_id===c.id).length}</td></tr>)}</tbody></table></div>{parent&&<section className="crm-panel"><h2>{parent.contract_no} / 子契約</h2><p>請求方式：{parent.billing_mode}</p><div className="crm-table-wrap"><table><thead><tr><th>子契約番号</th><th>契約相手</th><th>出店料</th><th>契約状態</th><th>関連請求</th></tr></thead><tbody>{childContracts.filter(c=>c.contract_id===parent.id).map(c=><tr key={c.id}><td>{c.child_no}</td><td>{c.counterparty_name}</td><td>{yen(c.booth_fee_yen)}</td><td>{c.status}</td><td>{invoices.filter(i=>i.child_contract_id===c.id).map(i=>i.invoice_no).join('、')||'なし'}</td></tr>)}</tbody></table></div><p>親契約への請求：{invoices.filter(i=>i.contract_id===parent.id).map(i=>i.invoice_no).join('、')||'なし'}</p></section>}</>}
-        {tab==='請求書'&&<><p>参照のみ。PDF・Stripe発行は未接続です。</p><div className="crm-table-wrap"><table><thead><tr><th>請求番号</th><th>関連契約</th><th>請求先</th><th>請求額</th><th>期日</th><th>請求状態</th><th>入金純額</th></tr></thead><tbody>{invoices.map(i=><tr key={i.id}><td>{i.invoice_no}</td><td>{contracts.find(c=>c.id===i.contract_id)?.contract_no??childContracts.find(c=>c.id===i.child_contract_id)?.child_no??'不明'}</td><td>{i.billing_party}</td><td>{yen(Number(i.total_yen))}</td><td>{i.due_date}</td><td>{i.status}</td><td>{yen(collected(i.id))}</td></tr>)}</tbody></table></div></>}
+        {tab==='請求書'&&<InvoiceWorkspace invoices={invoices} contracts={contracts} childContracts={childContracts} deals={deals} collected={collected} sampleMode={sampleMode} issuerStorageKey={issuerStorageKey}/>}
         {(tab==='売上管理'||tab==='ホーム')&&<><div className="crm-metrics"><div><small>発行済請求額（全期間）</small><strong>{yen(totalBilled)}</strong></div><div><small>回収純額（発行済分）</small><strong>{yen(totalPaid)}</strong></div><div><small>未回収残高</small><strong>{yen(outstanding)}</strong></div></div><p>売上計上とは区別した請求・入金の集計です。会計売上・Stripe手数料・MRRは未実装。</p>{tab==='ホーム'&&<button onClick={()=>openTab('商談')}>商談Kanbanを開く</button>}</>}
         {tab==='ToDo'&&<div className="crm-table-wrap"><table><thead><tr><th>次回対応日</th><th>商談</th><th>取引先</th></tr></thead><tbody>{deals.filter(d=>d.next_action_date&&!['lost','completed'].includes(d.stage)).sort((a,b)=>(a.next_action_date??'').localeCompare(b.next_action_date??'')).map(d=><tr key={d.id}><td className={d.next_action_date&&d.next_action_date<today?'crm-overdue':''}>{d.next_action_date}</td><td><button className="crm-link" onClick={()=>openDeal(d.id)}>{d.title}</button></td><td>{accountName(d.account_id)}</td></tr>)}</tbody></table></div>}
       </section>
