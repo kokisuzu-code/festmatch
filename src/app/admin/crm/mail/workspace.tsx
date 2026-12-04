@@ -443,7 +443,9 @@ export default function MailWorkspace(props: Props) {
     router.refresh();
   }
   function patchDraft(p: Partial<Draft>) {
-    if (draft) editDraft({ ...draft, ...p });
+    // Async previews/uploads may finish after autosave advanced the version.
+    // Always merge into the current draft, never the render that started them.
+    if (draftRef.current) editDraft({ ...draftRef.current, ...p });
   }
   function composeReply(m: Mail, all = false, forward = false) {
     const d = makeDraft(m);
@@ -499,7 +501,7 @@ export default function MailWorkspace(props: Props) {
       if (r.ok) {
         if (r.data.subject !== d.subject || r.data.body_html !== d.body_html) {
           patchDraft({ subject: r.data.subject, body_html: r.data.body_html });
-          await flush();
+          if (!(await flush())) return;
         }
         setPreview(r.data);
         setApproved(false);
