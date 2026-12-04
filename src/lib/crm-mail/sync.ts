@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  receivedFileMetadata,
+  type MimePart,
+} from "../crm-operations/attachments";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "../supabase/admin";
 import { accessToken, gmailRequest, GmailError } from "./gmail";
@@ -6,7 +10,7 @@ import { cleanHtml, plainText, escapeHtml } from "./content";
 import { uniqueThreadLink } from "./delivery";
 import { emptyLink, type MailLink } from "./model";
 
-type Part = {
+type Part = MimePart & {
   mimeType?: string;
   headers?: { name: string; value: string }[];
   body?: { data?: string };
@@ -105,21 +109,66 @@ export async function syncMailbox(connectionId: string) {
       next = page.nextPageToken ?? null;
       if (!next) history = page.historyId;
     }
+    // Backfill MIME metadata for messages imported before attachment support.
+    const { data: backfill, error: backfillError } = await db
+      .from("crm_mail_messages")
+      .select("gmail_id")
+      .eq("connection_id", connectionId)
+      .eq("received_files_scanned", false)
+      .not("gmail_id", "is", null)
+      .order("created_at")
+      .limit(5);
+    if (backfillError) throw Error("添付情報の同期対象を取得できません。");
+    ids = [
+      ...new Set([
+        ...ids,
+        ...(backfill ?? []).map((m) => m.gmail_id as string),
+      ]),
+    ];
     for (const id of ids) {
       // A received message can have the same id as a sent receipt; never overwrite approval or links.
       const { data: existing } = await db
         .from("crm_mail_messages")
-        .select("id")
+        .select("id,received_files_scanned")
         .eq("connection_id", connectionId)
         .eq("gmail_id", id)
         .maybeSingle();
-      if (existing) continue;
+      if (existing?.received_files_scanned) continue;
       const m = await gmailRequest<GmailMessage>(
         token,
         `messages/${encodeURIComponent(id)}?format=full`,
       );
-      if (m.labelIds?.some((l) => ["SPAM", "TRASH", "DRAFT"].includes(l)))
+      if (m.labelIds?.some((l) => ["SPAM", "TRASH", "DRAFT"].includes(l))) {
+        if (existing)
+          await db
+            .from("crm_mail_messages")
+            .update({ received_files_scanned: true })
+            .eq("id", existing.id);
         continue;
+      }
+      const saveFiles = async (messageId: string) => {
+        const files = receivedFileMetadata(m.payload);
+        if (files.length) {
+          const { error } = await db.from("crm_received_files").upsert(
+            files.map((f) => ({
+              ...f,
+              owner_id: mailbox.owner_id,
+              message_id: messageId,
+            })),
+            { onConflict: "message_id,part_id" },
+          );
+          if (error) throw Error("受信添付の情報を保存できません。");
+        }
+        const { error } = await db
+          .from("crm_mail_messages")
+          .update({ received_files_scanned: true })
+          .eq("id", messageId);
+        if (error) throw Error("受信添付の同期状態を保存できません。");
+      };
+      if (existing) {
+        await saveFiles(existing.id);
+        continue;
+      }
       const header = (name: string) =>
         m.payload.headers?.find(
           (h) => h.name.toLowerCase() === name.toLowerCase(),
@@ -200,6 +249,14 @@ export async function syncMailbox(connectionId: string) {
         { onConflict: "connection_id,gmail_id", ignoreDuplicates: true },
       );
       if (insertError) throw Error("受信履歴を保存できません。");
+      const { data: persisted } = await db
+        .from("crm_mail_messages")
+        .select("id")
+        .eq("connection_id", connectionId)
+        .eq("gmail_id", id)
+        .single();
+      if (!persisted) throw Error("受信履歴を確認できません。");
+      await saveFiles(persisted.id);
     }
     const { error: saveError } = await db
       .from("crm_mail_secrets")

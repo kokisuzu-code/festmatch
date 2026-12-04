@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { validSecret } from "@/lib/crm-mail/crypto";
 import { runMailWorker } from "@/lib/crm-mail/worker";
 import { syncMailbox } from "@/lib/crm-mail/sync";
+import { runCalendarWorker } from "@/lib/crm-operations/calendar";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 export async function GET(request: Request) {
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
       { status: 503 },
     );
   try {
+    const calendar = await runCalendarWorker();
     const delivery = await runMailWorker();
     const { data: mailboxes } = await db
       .from("crm_mailboxes")
@@ -46,11 +48,11 @@ export async function GET(request: Request) {
       .update({
         status: "succeeded",
         finished_at: new Date().toISOString(),
-        result: { delivery, sync },
+        result: { delivery, sync, calendar },
       })
       .eq("id", run.id);
     return NextResponse.json(
-      { delivery, sync },
+      { delivery, sync, calendar },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {

@@ -344,7 +344,23 @@ export async function previewTemplate(
           .eq("owner_id", user.id)
           .maybeSingle(),
       ]);
+    const { data: booking } =
+      process.env.CRM_PUBLIC_BOOKING_ENABLED === "true" &&
+      process.env.CRM_PUBLIC_ORIGIN
+        ? await supabase
+            .from("crm_calendar_settings")
+            .select("slug")
+            .eq("owner_id", user.id)
+            .eq("enabled", true)
+            .maybeSingle()
+        : { data: null };
     const values: MergeValues = {
+      商談予約URL: booking
+        ? new URL(
+            "/book/" + booking.slug,
+            process.env.CRM_PUBLIC_ORIGIN,
+          ).toString()
+        : undefined,
       取引先名: a?.name,
       取引先責任者名: v?.contact_name || a?.contact_name,
       ベンダー名: v?.name,

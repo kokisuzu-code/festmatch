@@ -4,8 +4,10 @@ import { NextResponse } from "next/server";
 import { requireCrmAccess } from "@/app/admin/crm/access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptToken, hashState } from "@/lib/crm-mail/crypto";
+import { calendarScopes } from "@/lib/crm-operations/calendar";
 import { gmailScopes } from "@/lib/crm-mail/gmail";
-export async function GET() {
+export async function GET(request: Request) {
+  const calendarRequested = new URL(request.url).searchParams.get("calendar") === "1";
   const { user } = await requireCrmAccess();
   const redirectUri = process.env.GOOGLE_CRM_REDIRECT_URI;
   if (
@@ -29,6 +31,7 @@ export async function GET() {
     .from("crm_mail_oauth_states")
     .insert({
       state_hash: hashState(state),
+      calendar_requested: calendarRequested,
       owner_id: user.id,
       verifier_cipher: encryptToken(verifier),
       expires_at: new Date(Date.now() + 600000).toISOString(),
@@ -50,7 +53,7 @@ export async function GET() {
     client_id: process.env.GOOGLE_CRM_CLIENT_ID,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: gmailScopes.join(" "),
+    scope: [...gmailScopes, ...(calendarRequested ? calendarScopes : [])].join(" "),
     access_type: "offline",
     prompt: "consent",
     state,
