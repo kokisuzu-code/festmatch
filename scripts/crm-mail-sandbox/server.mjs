@@ -1,6 +1,7 @@
 // Local-only integration harness. Uses the production components + SQL RPCs with fake transport.
 // Never mounted in Next.js routes or deployed. All recipients use example.invalid.
 import http from "node:http";
+import { operationsSandbox } from "../crm-operations-sandbox/server.mjs";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { build } from "esbuild";
@@ -84,6 +85,7 @@ for (const [folder, name, subject, text] of initialTemplates)
     }),
     false,
   );
+const operations = await operationsSandbox(db,admin,box,account,deal,vendor,rpc);
 const compiled = await build({
   entryPoints: ["scripts/crm-mail-sandbox/client.tsx"],
   bundle: true,
@@ -252,6 +254,7 @@ http
     void serial(async () => {
       const path = new URL(req.url, "http://127.0.0.1:4173").pathname;
       res.setHeader("Cache-Control", "no-store");
+      if (await operations.handle(req,res,path)) return;
       if (path === "/app.js") {
         res.setHeader("Content-Type", "text/javascript");
         return res.end(js);

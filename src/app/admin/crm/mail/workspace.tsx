@@ -33,6 +33,7 @@ import {
 } from "@/lib/crm-mail/model";
 import type { Account, Vendor, Deal, Proposal } from "../model";
 type Props = {
+  receivedFiles?: import("@/lib/crm-operations/model").ReceivedFile[];
   userId: string;
   initialView: string;
   context: MailLink;
@@ -676,7 +677,7 @@ export default function MailWorkspace(props: Props) {
           <button
             aria-current={view === "home" ? "page" : undefined}
             onClick={() => {
-              setView("home");
+              router.push("/admin/crm/operations?view=home");
               setQuery("");
             }}
           >
@@ -1505,6 +1506,9 @@ export default function MailWorkspace(props: Props) {
                             ? "アーカイブを解除"
                             : "アーカイブ"}
                         </button>
+                        {(props.receivedFiles ?? []).filter(f => f.message_id === selectedMail.id).map(f => <p key={f.id}><a href={`/api/admin/crm/received-attachments?id=${f.id}`}>受信添付：{f.name}（{Math.ceil(f.size / 1024)} KB）</a></p>)}
+                        <Link href={`/admin/crm/operations?view=timeline&deal=${selectedMail.opportunity_id ?? ""}&account=${selectedMail.account_id ?? ""}&vendor=${selectedMail.vendor_id ?? ""}`}>統合活動履歴</Link>
+                        <Link href={`/admin/crm/operations?view=ai&mail=${selectedMail.id}&deal=${selectedMail.opportunity_id ?? ""}`}>AIで返信案・要約</Link>
                         {selectedMail.needs_reply && (
                           <button
                             disabled={busy}
