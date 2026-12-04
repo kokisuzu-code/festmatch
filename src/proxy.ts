@@ -15,6 +15,8 @@ function isExpiredSessionError(error: { code?: string } | null) {
 }
 
 export async function proxy(request: NextRequest) {
+  // This new job authenticates its own bearer token; retired cron routes stay closed.
+  if (request.nextUrl.pathname === '/api/cron/crm-mail') return NextResponse.next()
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {

@@ -8,6 +8,7 @@ import {
   hashState,
   validSecret,
 } from "@/lib/crm-mail/crypto";
+import { calendarScopes } from "@/lib/crm-operations/calendar";
 import { gmailRequest, gmailScopes } from "@/lib/crm-mail/gmail";
 export async function GET(request: Request) {
   const { user } = await requireCrmAccess();
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
     if (
       !response.ok ||
       typeof token.refresh_token !== "string" ||
-      !gmailScopes.every((s) => (token.scope ?? "").split(" ").includes(s))
+      ![...gmailScopes, ...(stored.calendar_requested ? calendarScopes : [])].every((s) => (token.scope ?? "").split(" ").includes(s))
     )
       throw Error("Incomplete grant");
     const profile = await gmailRequest<{ emailAddress: string }>(
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
     if (se) throw Error("DB");
     const { error: be } = await db
       .from("crm_mailboxes")
-      .update({ active: true, sync_error: null })
+      .update({ active: true, sync_error: null, granted_scopes: token.scope.split(" ") })
       .eq("id", b.id);
     if (be) throw Error("DB");
     return NextResponse.redirect(
