@@ -239,6 +239,7 @@ export async function prepareBookingNotices() {
     .from("crm_booking_notices")
     .select("id,booking_id,revision,kind,due_at")
     .is("message_id", null)
+    .eq("superseded", false)
     .limit(20);
   if (error) throw Error("予約通知を取得できません。");
   for (const n of items ?? []) {

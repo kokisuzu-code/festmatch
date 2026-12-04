@@ -222,6 +222,15 @@ test("booking transaction blocks competing reservations, keeps old slots on chan
       ])
     ).rows[0];
     assert.equal(changed.revision, 2);
+    assert.equal(
+      (
+        await db.query(
+          "select count(*) n from public.crm_booking_notices where not superseded",
+        )
+      ).rows[0].n,
+      0,
+      "old unsaved notices cannot starve the current notification queue",
+    );
     assert.ok(changed.old_blocked_from);
     assert.equal(
       (await db.query("select status from public.crm_mail_messages")).rows[0]

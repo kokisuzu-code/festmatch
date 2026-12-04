@@ -37,7 +37,7 @@ create index crm_booking_time on public.crm_bookings(owner_id,blocked_from,block
 create index crm_booking_job on public.crm_bookings(next_attempt_at) where sync_state in ('pending','processing');
 create table public.crm_booking_notices (
  id uuid primary key default gen_random_uuid(), booking_id uuid not null references public.crm_bookings(id), revision integer not null, kind text not null,
- due_at timestamptz not null, message_id uuid references public.crm_mail_messages(id), unique(booking_id,revision,kind)
+ due_at timestamptz not null, superseded boolean not null default false, message_id uuid references public.crm_mail_messages(id), unique(booking_id,revision,kind)
 );
 create table public.crm_outreach_batches (
  id uuid primary key, owner_id uuid not null references auth.users(id), opportunity_id uuid not null references public.crm_opportunities(id), created_at timestamptz not null default now()
@@ -124,6 +124,7 @@ declare b public.crm_bookings;s public.crm_calendar_settings;finish timestamptz;
  old_blocked_from=case when p_start is not null then coalesce(old_blocked_from,blocked_from) else old_blocked_from end,old_blocked_until=case when p_start is not null then coalesce(old_blocked_until,blocked_until) else old_blocked_until end,
  starts_at=coalesce(p_start,starts_at),ends_at=coalesce(finish,ends_at),blocked_from=coalesce(p_start-make_interval(mins=>s.buffer_minutes),blocked_from),blocked_until=coalesce(finish+make_interval(mins=>s.buffer_minutes),blocked_until) where id=b.id returning * into b;
  -- Previously approved reminders must never describe a cancelled/rescheduled meeting.
+ update public.crm_booking_notices set superseded=true where booking_id=b.id and revision<b.revision;
  update public.crm_mail_messages set status='cancelled' where id in (select message_id from public.crm_booking_notices where booking_id=b.id) and status in ('draft','scheduled');
  insert into public.crm_mail_audit(entity_type,entity_id,action) values('booking',b.id,case when p_start is null then 'cancel' else 'reschedule' end);return b;end $$;
 create function public.crm_booking_claim() returns setof public.crm_bookings language plpgsql security definer set search_path='' as $$ begin
@@ -209,7 +210,7 @@ revoke all on function public.crm_sales_metrics() from public,anon;grant execute
 
 create function public.crm_booking_notice_draft(p_id uuid,p_subject text,p_body text,p_text text) returns uuid language plpgsql security definer set search_path='' as $$
 declare n public.crm_booking_notices;b public.crm_bookings;begin
- select * into n from public.crm_booking_notices where id=p_id for update;if not found then raise exception 'Missing notice';end if;if n.message_id is not null then return n.message_id;end if;
+ select * into n from public.crm_booking_notices where id=p_id and not superseded for update;if not found then raise exception 'Missing notice';end if;if n.message_id is not null then return n.message_id;end if;
  select * into b from public.crm_bookings where id=n.booking_id and revision=n.revision;if not found then raise exception 'Old notice';end if;
  insert into public.crm_mail_messages(id,owner_id,connection_id,account_id,opportunity_id,to_addresses,subject,body_html,body_text,internet_message_id,scheduled_at)
  values(n.id,b.owner_id,b.connection_id,b.account_id,b.opportunity_id,array[b.email],p_subject,p_body,p_text,'<'||n.id||'@crm.festmatch.invalid>',n.due_at);
