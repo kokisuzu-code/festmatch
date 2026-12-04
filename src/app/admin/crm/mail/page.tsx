@@ -36,6 +36,7 @@ export default async function MailPage({
     vendors,
     deals,
     proposals,
+    received,
   ] = await Promise.all([
     supabase
       .from("crm_mail_messages")
@@ -68,6 +69,7 @@ export default async function MailPage({
     supabase.from("crm_vendors").select("*").order("vendor_number").limit(1000),
     supabase.from("crm_opportunities").select("*").limit(1000),
     supabase.from("crm_proposals").select("*").limit(1000),
+    supabase.from("crm_received_files").select("id,message_id,name,mime,size,part_id,gmail_attachment_id").limit(5000),
   ]);
   if (
     [
@@ -81,6 +83,7 @@ export default async function MailPage({
       vendors,
       deals,
       proposals,
+      received,
     ].some((r) => r.error)
   )
     return (
@@ -143,6 +146,7 @@ export default async function MailPage({
       vendors={vendors.data as Vendor[]}
       deals={deals.data as Deal[]}
       proposals={proposals.data as Proposal[]}
+      receivedFiles={received.data ?? []}
       setup={setup}
     />
   );
