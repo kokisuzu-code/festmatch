@@ -1,0 +1,259 @@
+.mail-app {
+  min-height: 100dvh;
+  background: #fff;
+}
+.mail-layout {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  min-height: calc(100dvh - 60px);
+}
+.mail-folders {
+  border-right: 1px solid #dce1e5;
+  background: #f6f7f8;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mail-folders button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 9px 10px;
+}
+.mail-folders button[aria-current="page"] {
+  background: #e5edf1;
+  color: #163c54;
+}
+.mail-main {
+  min-width: 0;
+  padding: 20px;
+}
+.mail-columns {
+  display: grid;
+  grid-template-columns: minmax(230px, 32%) minmax(0, 1fr);
+  border: 1px solid #dce1e5;
+  min-height: 70vh;
+}
+.mail-list {
+  border-right: 1px solid #dce1e5;
+  overflow: auto;
+  max-height: 78vh;
+}
+.mail-list > button {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border: 0;
+  border-bottom: 1px solid #dce1e5;
+  border-radius: 0;
+  text-align: left;
+  width: 100%;
+  padding: 14px;
+}
+.mail-list > button[aria-current="true"] {
+  background: #edf3f7;
+}
+.mail-list strong {
+  font-weight: 600;
+}
+.mail-list span,
+.mail-list small {
+  color: #64717d;
+  overflow-wrap: anywhere;
+}
+.mail-reader {
+  min-width: 0;
+  padding: 20px;
+  overflow: auto;
+}
+.mail-reader h2 {
+  font-size: 18px;
+}
+.mail-body {
+  border-block: 1px solid #dce1e5;
+  margin: 20px 0;
+  padding: 16px 0;
+  min-height: 160px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.mail-body p {
+  color: inherit;
+}
+.mail-body blockquote {
+  border-left: 3px solid #ddd;
+  margin-left: 0;
+  padding-left: 12px;
+}
+.mail-reader-full {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: white;
+  display: block;
+}
+.mail-reader-full .mail-list {
+  display: none;
+}
+.mail-reader-full .mail-reader {
+  height: 100%;
+  padding: 24px;
+}
+.mail-context {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mail-context label,
+.mail-editor-panel label,
+.mail-compose > label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.mail-context select,
+.mail-compose input,
+.mail-editor-panel input,
+.mail-editor-panel select,
+.mail-editor-panel textarea {
+  width: 100%;
+}
+.mail-compose input[type="checkbox"],
+.mail-editor-panel input[type="checkbox"] {
+  width: auto;
+}
+.mail-compose {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  z-index: 50;
+  overflow: auto;
+  padding: 24px max(24px, calc((100vw - 1100px) / 2));
+  box-sizing: border-box;
+}
+.mail-compose > .crm-title {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ddd;
+  margin-bottom: 14px;
+}
+.mail-compose h1 {
+  font-size: 22px;
+}
+.mail-rich {
+  border: 1px solid #bac4cb;
+  margin-bottom: 16px;
+}
+.mail-format {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  background: #f6f7f8;
+  border-bottom: 1px solid #dce1e5;
+}
+.mail-format button {
+  font-size: 12px;
+  padding: 4px 9px;
+}
+.mail-rich [contenteditable] {
+  min-height: 230px;
+  padding: 12px;
+  outline-offset: -2px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.mail-editor-panel {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid #dce1e5;
+  max-width: 1000px;
+}
+.mail-editor-panel form {
+  display: block;
+}
+.mail-attachments {
+  list-style: none;
+  padding: 0;
+}
+.mail-attachments li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 6px 0;
+}
+.mail-attachments a {
+  color: #245a7b;
+  text-decoration: underline;
+}
+.mail-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 20px 0;
+}
+.mail-summary button {
+  text-align: left;
+  padding: 14px;
+}
+.mail-summary strong {
+  display: block;
+  font-size: 24px;
+  margin-top: 8px;
+}
+.mail-main table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mail-main td,
+.mail-main th {
+  padding: 10px;
+  border-bottom: 1px solid #e1e5e8;
+  text-align: left;
+}
+.mail-main h1 {
+  font-size: 22px;
+}
+.mail-main h2 {
+  font-size: 17px;
+}
+.mail-main p {
+  line-height: 1.6;
+}
+.mail-main details {
+  margin-top: 20px;
+}
+.mail-main summary {
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+@media (max-width: 800px) {
+  .mail-layout {
+    grid-template-columns: 1fr;
+  }
+  .mail-folders {
+    flex-direction: row;
+    overflow: auto;
+  }
+  .mail-folders button {
+    white-space: nowrap;
+  }
+  .mail-columns {
+    grid-template-columns: 1fr;
+  }
+  .mail-list {
+    max-height: 35vh;
+  }
+  .mail-context {
+    grid-template-columns: 1fr;
+  }
+  .mail-main {
+    padding: 12px;
+  }
+  .mail-compose {
+    padding: 16px;
+  }
+  .mail-compose .crm-title {
+    flex-wrap: wrap;
+  }
+}
