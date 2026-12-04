@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition, type FormEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createVendor, updateVendor } from './actions'
 import type { Account, Deal, Proposal, Vendor } from './model'
@@ -23,7 +24,7 @@ export default function VendorWorkspace({vendors,proposals,deals,accounts,openDe
       {([['name','ベンダー名',160],['category','ジャンル',100],['contact_name','担当者',100],['email','メール',254],['phone','電話',40]] as const).map(([key,label,max])=><label key={key}>{label}<input name={key} required={key==='name'} maxLength={max} type={key==='email'?'email':'text'} defaultValue={editing==='new'?'':editing[key]}/></label>)}
       <button className="crm-primary" disabled={pending}>{pending?'保存中…':'保存'}</button></form></section>}
     <div className="crm-toolbar"><input aria-label="ベンダー検索" placeholder="数字ID・ベンダー名・ジャンルで検索" value={query} onChange={e=>setQuery(e.target.value)}/><span>{rows.length}件</span></div>
-    <div className="crm-table-wrap"><table><thead><tr><th>ベンダーID</th><th>ベンダー名・ジャンル</th><th>連絡先</th><th>関連する主催者・商談</th><th>操作</th></tr></thead><tbody>{rows.map(v=><tr key={v.id}><td>{v.vendor_number}</td><td>{v.name}<small>{v.category||'ジャンル未登録'}</small></td><td>{v.contact_name}<small>{v.email}</small><small>{v.phone}</small></td><td>{proposals.filter(p=>p.vendor_id===v.id).map(p=>{const d=deals.find(d=>d.id===p.opportunity_id);return <div key={p.id}><button className="crm-link" onClick={()=>openDeal(p.opportunity_id)}>{d?.title??'商談未取得'}</button><small>{accounts.find(a=>a.id===d?.account_id)?.name??'主催者未取得'}</small></div>})}</td><td><button disabled={pending} onClick={()=>{setEditing(v);setNotice('')}}>編集</button></td></tr>)}</tbody></table></div>
+    <div className="crm-table-wrap"><table><thead><tr><th>ベンダーID</th><th>ベンダー名・ジャンル</th><th>連絡先</th><th>関連する主催者・商談</th><th>操作</th></tr></thead><tbody>{rows.map(v=><tr key={v.id}><td>{v.vendor_number}</td><td>{v.name}<small>{v.category||'ジャンル未登録'}</small></td><td>{v.contact_name}<small>{v.email}</small><small>{v.phone}</small></td><td>{proposals.filter(p=>p.vendor_id===v.id).map(p=>{const d=deals.find(d=>d.id===p.opportunity_id);return <div key={p.id}><button className="crm-link" onClick={()=>openDeal(p.opportunity_id)}>{d?.title??'商談未取得'}</button><small>{accounts.find(a=>a.id===d?.account_id)?.name??'主催者未取得'}</small></div>})}</td><td><button disabled={pending} onClick={()=>{setEditing(v);setNotice('')}}>編集</button> <Link href={`/admin/crm/mail?view=compose&vendor=${v.id}`}>メール作成</Link></td></tr>)}</tbody></table></div>
     {!rows.length&&<p className="crm-empty">該当するベンダーはありません。</p>}
   </>
 }
