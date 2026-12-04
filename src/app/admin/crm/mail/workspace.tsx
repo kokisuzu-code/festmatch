@@ -504,6 +504,7 @@ export default function MailWorkspace(props: Props) {
           if (!(await flush())) return;
         }
         setPreview(r.data);
+        setNotice(r.data.missing.length ? "未入力: " + r.data.missing.join("、") : "");
         setApproved(false);
       } else setNotice(r.message);
     } finally {
