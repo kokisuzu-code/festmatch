@@ -20,7 +20,7 @@ export default async function VendorSettingsPage() {
     <section className="dashboard-hero">
       <div>
         <p className="eyebrow">VENDOR PROFILE</p>
-        <h1>プロフィール</h1>
+        <p><a href="/vendor/line">LINE連携を設定・解除</a></p><h1>プロフィール</h1>
         <p>プロフィールの公開写真は {VENDOR_PLANS[tier].photoLimit} 枚まで表示されます。アップロード数は制限しません。</p>
       </div>
     </section>
